@@ -61,7 +61,7 @@ h2 = scatter(ax,T.SOI_deg_BTDC(hi),ca50(hi),55,C.red,'filled','s');
 plot(ax,[14 21],polyval(c1,[14 21]),'--','Color',C.blue,'LineWidth',1.4); plot(ax,[14 17],polyval(c2,[14 17]),'--','Color',C.red,'LineWidth',1.4);
 text(ax,14.3,0.9,sprintf('CA50 = %.2f·SOI + %.2f',c1),'Color',C.blue,'FontSize',11);
 text(ax,14.3,8.7,sprintf('CA50 = %.2f·SOI + %.2f',c2),'Color',C.red,'FontSize',11);
-xlabel(ax,'SOI [°bTDC]'); ylabel(ax,'CA50 (LabVIEW) [°aTDC]'); title(ax,'(a) CA50 vs SOI'); legend(ax,[h1 h2],{'IMEP 1.35 bar','IMEP 3.5 bar'},'Location','northeast');
+xlabel(ax,'SOI [°bTDC]'); ylabel(ax,'CA50 [°aTDC]'); title(ax,'(a) CA50 vs SOI'); legend(ax,[h1 h2],{'IMEP 1.35 bar','IMEP 3.5 bar'},'Location','northeast');
 ax = nexttile(tl); hold on;
 plot(ax,S.SOI,S.IgnDelay,'-o','Color',C.teal,'MarkerFaceColor',C.teal); plot(ax,S.SOI,S.CA90-S.CA10,'-s','Color',C.violet,'MarkerFaceColor',C.violet);
 xlabel(ax,'SOI [°bTDC]'); ylabel(ax,'Duration [°CA]'); title(ax,'(b) Ignition delay & burn duration (1.35 bar)');

@@ -129,7 +129,7 @@ set(groot,'defaultAxesFontName','Arial','defaultAxesFontSize',12,'defaultAxesLin
 cmap = interp1([0 1],[C.blue2; C.red],linspace(0,1,Nruns));
 lbl = compose('SOI %g°', soiList);
 sup = sprintf('%s, IMEP %.2f bar, %d rpm', fuelName, imepTarget, N);
-X = sweep.SOI; xl = 'Commanded SOI [°bTDC]';
+X = sweep.SOI; xl = 'SOI [°bTDC]';
 pl = @(ax,y,c,m) plot(ax, X, y, ['-' m], 'Color', c, 'MarkerFaceColor', c, 'MarkerSize', 6);
 
 % Fig A: pressure, aROHR, MFB, injector current
@@ -175,7 +175,7 @@ fD = figure('Color','w','Position',[50 50 900 680]);
 tl = tiledlayout(fD,2,2,'TileSpacing','compact','Padding','compact'); title(tl, sup,'FontWeight','bold');
 ax = nexttile(tl); pl(ax, sweep.isCO2e, C.teal, 'o'); ylabel(ax,'isCO_2e [g/kWh]'); title(ax,'Specific CO_2-equivalent');
 ax = nexttile(tl); pl(ax, sweep.FSN, C.blue, 's'); ylabel(ax,'FSN [-]'); title(ax,'Filter smoke number');
-ax = nexttile(tl); pl(ax, sweep.isHC, C.red, '^'); ylabel(ax,'isHC [g/kWh]'); title(ax, sprintf('Specific unburned HC (×%d applied)', HC_factor));
+ax = nexttile(tl); pl(ax, sweep.isHC, C.red, '^'); ylabel(ax,'isHC [g/kWh]'); title(ax,'Specific unburned HC');
 ax = nexttile(tl); pl(ax, sweep.Lambda, C.blue2, 'd'); ylabel(ax,'\lambda [-]'); title(ax,'Air excess ratio');
 for ax = findall(fD,'Type','axes')', xlabel(ax, xl); end
 save_fig(fD, figDir, 'D_emissions');
