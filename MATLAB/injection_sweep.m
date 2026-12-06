@@ -1,7 +1,7 @@
 clear; clc; close all;
 scriptDir = fileparts(mfilename('fullpath'));
 addpath(scriptDir); % so cylinder_volume.m (same folder) is found from any current folder
-dataFolder = fullfile(scriptDir, '..', 'Group 56 HVO');
+dataFolder = fullfile(scriptDir, '..', 'data', 'OME25', 'IMEP3000');
 
 %% Units and constants
 mm = 1e-3;
@@ -45,14 +45,14 @@ emissionsTab = readtable(emissionsFile, 'VariableNamingRule', 'preserve');
 
 %% testing data
 runs = {
-    20,   fullfile(dataFolder, '20261127_0000000_group36_HVO_2_20_fdaq.txt'),   fullfile(dataFolder, '20261127_0000000_group36_HVO_2_20_sdaq.txt');
-    19,   fullfile(dataFolder, '20261127_0000004_group36_HVO_2_19_fdaq.txt'),   fullfile(dataFolder, '20261127_0000004_group36_HVO_2_19_sdaq.txt');
-    18,   fullfile(dataFolder, '20261127_0000001_group36_HVO_2_18_fdaq.txt'),   fullfile(dataFolder, '20261127_0000001_group36_HVO_2_18_sdaq.txt');
-    17,   fullfile(dataFolder, '20261127_0000005_group36_HVO_2_17_fdaq.txt'),   fullfile(dataFolder, '20261127_0000005_group36_HVO_2_17_sdaq.txt');
-    16,   fullfile(dataFolder, '20261127_0000002_group36_HVO_2_16_fdaq.txt'),   fullfile(dataFolder, '20261127_0000002_group36_HVO_2_16_sdaq.txt');
-    15,   fullfile(dataFolder, '20261127_0000006_group36_HVO_2_15_fdaq.txt'),   fullfile(dataFolder, '20261127_0000006_group36_HVO_2_15_sdaq.txt');
-    14.5, fullfile(dataFolder, '20261127_0000007_group36_HVO_2_14_5_fdaq.txt'), fullfile(dataFolder, '20261127_0000007_group36_HVO_2_14_5_sdaq.txt');
-    14,   fullfile(dataFolder, '20261127_0000003_group36_HVO_2_14_fdaq.txt'),   fullfile(dataFolder, '20261127_0000003_group36_HVO_2_14_sdaq.txt');
+    14, fullfile(dataFolder, '20261202_0000001_OME25_1500RPM_IMEP3,0_18_fdaq.txt'), fullfile(dataFolder, '20261202_0000001_OME25_1500RPM_IMEP3,0_18_sdaq.txt');
+    15, fullfile(dataFolder, '20261202_0000002_OME25_1500RPM_IMEP3,0_18_fdaq.txt'), fullfile(dataFolder, '20261202_0000002_OME25_1500RPM_IMEP3,0_18_sdaq.txt');
+    16, fullfile(dataFolder, '20261202_0000003_OME25_1500RPM_IMEP3,0_18_fdaq.txt'), fullfile(dataFolder, '20261202_0000003_OME25_1500RPM_IMEP3,0_18_sdaq.txt');
+    17, fullfile(dataFolder, '20261202_0000004_OME25_1500RPM_IMEP3,0_18_fdaq.txt'), fullfile(dataFolder, '20261202_0000004_OME25_1500RPM_IMEP3,0_18_sdaq.txt');
+    18, fullfile(dataFolder, '20261202_0000005_OME25_1500RPM_IMEP3,0_18_fdaq.txt'), fullfile(dataFolder, '20261202_0000005_OME25_1500RPM_IMEP3,0_18_sdaq.txt');
+    19, fullfile(dataFolder, '20261202_0000006_OME25_1500RPM_IMEP3,0_18_fdaq.txt'), fullfile(dataFolder, '20261202_0000006_OME25_1500RPM_IMEP3,0_18_sdaq.txt');
+    20, fullfile(dataFolder, '20261202_0000007_OME25_1500RPM_IMEP3,0_18_fdaq.txt'), fullfile(dataFolder, '20261202_0000007_OME25_1500RPM_IMEP3,0_18_sdaq.txt');
+    21, fullfile(dataFolder, '20261202_0000008_OME25_1500RPM_IMEP3,0_18_fdaq.txt'), fullfile(dataFolder, '20261202_0000008_OME25_1500RPM_IMEP3,0_18_sdaq.txt');
 };
 
 Nruns = size(runs, 1);
