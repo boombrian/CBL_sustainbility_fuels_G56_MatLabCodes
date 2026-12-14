@@ -7,17 +7,19 @@ addpath(scriptDir, fullfile(scriptDir, 'Helper Functions'));
 %% ========================================================================
 %% CASE SELECTION (Call get_case as many times as needed)
 %% ========================================================================
-case1 = get_case("OME25_1500_IMEP3", repoRoot);
-case2 = get_case("OME25_1500_IMEP2", repoRoot);
-% case3 = get_case("...", repoRoot);
+caseNames = ["HVO_IMEP2000", "OME25_IMEP2000"];
+% Add more case names to the array above as needed
 
-cases = {case1, case2};
+nCases = numel(caseNames);
+cases  = cell(1, nCases);
+for c = 1:nCases
+    cases{c} = get_case(caseNames(c), repoRoot);
+end
 
 %% ========================================================================
 %% ENGINE CONSTANTS & EMISSIONS COMPUTATION
 %% ========================================================================
 eng    = engine_constants();
-nCases = numel(cases);
 emStats = cell(1, nCases);
 
 for c = 1:nCases
@@ -132,11 +134,11 @@ for k = 1:size(fields, 1)
         st = emStats{c};
         errorbar(ax, st.SOI, st.(fields{k, 1}), st.(fields{k, 2}), '-o', ...
             'LineWidth', 1.6, 'Color', cols(c, :), 'MarkerFaceColor', cols(c, :), ...
-            'DisplayName', cases{c}.name);
+            'DisplayName', caseNames(c));
     end
     xlabel(ax, 'SOI [deg BTDC]');
     ylabel(ax, fields{k, 3});
     title(ax, fields{k, 4});
     grid(ax, 'on');
-    legend(ax, 'Location', 'best');
+    legend(ax, 'Location', 'best', 'Interpreter', 'none');
 end

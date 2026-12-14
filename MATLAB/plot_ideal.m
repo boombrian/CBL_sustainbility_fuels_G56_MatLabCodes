@@ -7,11 +7,14 @@ addpath(scriptDir, fullfile(scriptDir, 'Helper Functions'));
 %% ========================================================================
 %% CASE SELECTION (Call get_case as many times as needed)
 %% ========================================================================
-case1 = get_case("OME25_1500_IMEP3", repoRoot);
-case2 = get_case("OME25_1500_IMEP2", repoRoot);
-% case3 = get_case("...", repoRoot);
+caseNames = ["HVO_IMEP2000", "OME25_IMEP2000"];
+% Add more case names to the array above as needed
 
-cases = {case1, case2};
+nCases = numel(caseNames);
+cases  = cell(1, nCases);
+for c = 1:nCases
+    cases{c} = get_case(caseNames(c), repoRoot);
+end
 
 %% ========================================================================
 %% IDEAL CYCLE ASSUMPTIONS (Defined once; gamma = 1.35 for ideal & actual)
@@ -30,7 +33,6 @@ assump.nCurvePts   = 100;       % [-] points along isentropic branches
 %% ========================================================================
 %% COMPUTE & PLOT IDEAL CYCLE VS. COMBINED SOIs PER IMEP (LINEAR, cm^3, bar)
 %% ========================================================================
-nCases = numel(cases);
 fig = figure('Name', 'Ideal Diesel Cycle vs. Combined SOIs', 'Position', [100 100 1200 620]);
 tl  = tiledlayout(fig, 1, nCases, 'Padding', 'compact', 'TileSpacing', 'compact');
 title(tl, sprintf('Ideal Diesel Cycle vs. Combined SOIs (\\gamma = %.2f)', assump.gamma), 'FontWeight', 'bold');
@@ -127,13 +129,12 @@ for c = 1:nCases
     set(ax, 'XScale', 'linear', 'YScale', 'linear');
     hold(ax, 'on');
     plot(ax, V_ref / eng.cm3, pCombBar, 'LineWidth', 1.8, ...
-        'DisplayName', sprintf('Combined SOIs (IMEP = %.2f bar)', mean(IMEP_runs, 'omitnan')));
+        'DisplayName', sprintf('%s (Combined SOIs)', caseNames(c)));
     plot(ax, V_ideal_cm3, P_ideal_bar, '--', 'LineWidth', 2.0, ...
-        'DisplayName', sprintf('Ideal Diesel (IMEP = %.2f bar, \\eta = %.1f%%)', ...
-        ideal.IMEP_bar, ideal.eta * 100));
+        'DisplayName', sprintf('Ideal Diesel (\\eta = %.1f%%)', ideal.eta * 100));
     xlabel(ax, 'V [cm^3]');
     ylabel(ax, 'p [bar]');
-    title(ax, sprintf('%s (%s)\nT_1 = %.1f K, p_1 = %.2f bar', cs.name, cs.fuelName, T1, p1 / eng.bar));
+    title(ax, {char(caseNames(c)), sprintf('(%s) T_1 = %.1f K, p_1 = %.2f bar', cs.fuelName, T1, p1 / eng.bar)});
     grid(ax, 'on');
-    legend(ax, 'Location', 'northeast');
-end
+    legend(ax, 'Location', 'northeast', 'Interpreter', 'none');
+end 

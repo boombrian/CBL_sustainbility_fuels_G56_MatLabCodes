@@ -2,23 +2,25 @@ clear; clc; close all;
 
 scriptDir = fileparts(mfilename('fullpath'));
 repoRoot  = fileparts(scriptDir);
-addpath(scriptDir, fullfile(scriptDir, 'Helper Functions'));
+addpath(genpath(scriptDir));
 
 %% ========================================================================
 %% CASE SELECTION (Call get_case as many times as needed)
 %% ========================================================================
-case1 = get_case("OME25_1500_IMEP3", repoRoot);
-case2 = get_case("OME25_1500_IMEP2", repoRoot);
-% case3 = get_case("...", repoRoot);
+caseNames = ["HVO_IMEP2000", "OME25_IMEP2000"];
+% Add more case names to the array above as needed
 
-cases     = {case1, case2};
+nCases = numel(caseNames);
+cases  = cell(1, nCases);
+for c = 1:nCases
+    cases{c} = get_case(caseNames(c), repoRoot);
+end
 targetSOI = 18; % [deg BTDC] SOI compared across IMEP cases
 
 %% ========================================================================
 %% ENGINE CONSTANTS & PROCESSING
 %% ========================================================================
 eng    = engine_constants();
-nCases = numel(cases);
 
 results = repmat(struct('name', "", 'label', "", 'SOI', [], 'CaVec', [], ...
     'pMeanBar', [], 'aROHR', [], 'CA50', []), 1, nCases);
@@ -64,8 +66,8 @@ for c = 1:nCases
         pMean = mean(p_clean, 2);
         dpdCa = gradient(pMean, eng.CaResolution);
         dVdCa = gradient(V, eng.CaResolution);
-        g     = eng.gamma;
-        aROHR = (g / (g - 1)) * pMean .* dVdCa + (1 / (g - 1)) * V .* dpdCa;
+        gamma_CA = gamma_profile(CaVec, pMean, V, slowIn, cs.fuelName, eng);
+        aROHR    = (gamma_CA ./ (gamma_CA - 1)) .* pMean .* dVdCa + (1 ./ (gamma_CA - 1)) .* V .* dpdCa;
 
         idxComb = find(CaVec >= -30 & CaVec <= 60);
         Q_cum   = cumtrapz(CaVec(idxComb), aROHR(idxComb));
@@ -78,7 +80,7 @@ for c = 1:nCases
         CA50_vec(r)   = CaVec(idxComb(idx50));
     end
 
-    results(c).name     = cs.name;
+    results(c).name     = char(caseNames(c));
     results(c).label    = cs.label;
     results(c).SOI      = SOI_vec;
     results(c).CaVec    = CaVec;
@@ -88,7 +90,7 @@ for c = 1:nCases
 end
 
 %% ========================================================================
-%% PLOTTING: ONE TAB PER IMEP (ALL SOIs) + ONE CROSS-IMEP TAB (TARGET SOI)
+%% PLOTTING: ONE TAB PER CASE (ALL SOIs) + ONE CROSS-CASE TAB (TARGET SOI)
 %% ========================================================================
 fig = figure('Name', 'Pressure and aROHR', 'Position', [100 100 1200 680]);
 tg  = uitabgroup(fig);
@@ -97,7 +99,7 @@ for c = 1:nCases
     res = results(c);
     tab = uitab(tg, 'Title', res.name);
     tl  = tiledlayout(tab, 1, 2, 'Padding', 'compact', 'TileSpacing', 'compact');
-    title(tl, sprintf('%s — Pressure & aROHR Across SOI (\\gamma = %.2f)', res.label, eng.gamma), 'FontWeight', 'bold');
+    title(tl, {char(res.name), 'Pressure & aROHR Across SOI (\gamma(CA) via NASA)'}, 'FontWeight', 'bold');
 
     cols = lines(numel(res.SOI));
 
@@ -128,9 +130,9 @@ for c = 1:nCases
     legend(axR, 'Location', 'northeast');
 end
 
-tabCmp = uitab(tg, 'Title', sprintf('SOI %.0f° Across IMEP', targetSOI));
+tabCmp = uitab(tg, 'Title', sprintf('SOI %.0f° Comparison', targetSOI));
 tlCmp  = tiledlayout(tabCmp, 1, 2, 'Padding', 'compact', 'TileSpacing', 'compact');
-title(tlCmp, sprintf('Comparison at SOI = %.1f° BTDC (\\gamma = %.2f)', targetSOI, eng.gamma), 'FontWeight', 'bold');
+title(tlCmp, sprintf('Comparison at SOI = %.1f° BTDC (\\gamma(CA) via NASA)', targetSOI), 'FontWeight', 'bold');
 
 axCmpP = nexttile(tlCmp);
 axCmpR = nexttile(tlCmp);
@@ -142,13 +144,16 @@ for c = 1:nCases
     res = results(c);
     idx = find(abs(res.SOI - targetSOI) < 1e-6, 1);
     if isempty(idx)
-        warning('SOI %.1f not found in %s.', targetSOI, res.name);
+        warning('SOI %.1f not found in %s.', targetSOI, caseNames(c));
         continue;
     end
+    
+    dispLabel = char(caseNames(c)); % Uses exact string from caseNames ("HVO_IMEP2000", etc.)
+    
     plot(axCmpP, res.CaVec, res.pMeanBar(:, idx), 'LineWidth', 2.0, 'Color', cmpCols(c, :), ...
-        'DisplayName', res.name);
+        'DisplayName', dispLabel);
     plot(axCmpR, res.CaVec, res.aROHR(:, idx), 'LineWidth', 2.0, 'Color', cmpCols(c, :), ...
-        'DisplayName', res.name);
+        'DisplayName', dispLabel);
 end
 
 xlim(axCmpP, [-40 60]);
@@ -156,11 +161,13 @@ xlabel(axCmpP, 'Crank angle CA [deg]');
 ylabel(axCmpP, 'p [bar]');
 title(axCmpP, sprintf('Pressure at SOI %.1f° BTDC', targetSOI));
 grid(axCmpP, 'on');
-legend(axCmpP, 'Location', 'northeast');
+lgdP = legend(axCmpP, 'Location', 'northeast', 'Interpreter', 'none');
+lgdP.ItemTokenSize = [15, 18];
 
 xlim(axCmpR, [-20 50]);
 xlabel(axCmpR, 'Crank angle CA [deg]');
 ylabel(axCmpR, 'aROHR [J/CA]');
 title(axCmpR, sprintf('aROHR at SOI %.1f° BTDC', targetSOI));
 grid(axCmpR, 'on');
-legend(axCmpR, 'Location', 'northeast');
+lgdR = legend(axCmpR, 'Location', 'northeast', 'Interpreter', 'none');
+lgdR.ItemTokenSize = [15, 18];
