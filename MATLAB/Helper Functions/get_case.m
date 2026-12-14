@@ -42,7 +42,8 @@ function caseData = get_case(caseKey, repoRoot)
         fName = fdaqFiles(i).name;
 
         % Match 2-digit SOI (with optional .5 or _5) right before _fdaq.txt
-        soiTok = regexp(fName, '(?:SOI?|_| )(\d{2}(?:[._]\d+)?)(?:SOI)?_fdaq\.txt$', 'tokens', 'once', 'ignorecase');
+        soiTok = regexp(fName, '(?:CA|SOI?|_| )(\d{2}(?:[._]\d+)?)(?:SOI)?_fdaq\.txt$', ...
+    'tokens', 'once', 'ignorecase');
         if isempty(soiTok)
             error('get_case:BadFilename', 'Could not extract SOI from "%s".', fName);
         end

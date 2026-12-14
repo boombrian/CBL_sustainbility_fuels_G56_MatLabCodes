@@ -7,7 +7,7 @@ addpath(genpath(scriptDir));
 %% ========================================================================
 %% CASE SELECTION (Call get_case as many times as needed)
 %% ========================================================================
-caseNames = ["HVO_IMEP2000", "OME25_IMEP2000"];
+caseNames = ["DIESEL_IMEP1500", "DIESEL_IMEP3000", "DIESEL_IMEP4500"];
 % Add more case names to the array above as needed
 
 nCases = numel(caseNames);
