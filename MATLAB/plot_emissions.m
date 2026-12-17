@@ -7,7 +7,7 @@ addpath(genpath(scriptDir));
 %% ========================================================================
 %% CASE SELECTION & SPECS
 %% ========================================================================
-caseNames = ["HVO_IMEP2000", "OME25_IMEP2000"];
+caseNames = ["DIESEL_IMEP1500", "DIESEL_IMEP3000", "DIESEL_IMEP4500"];
 
 eng   = engine_constants();
 uSpec = uncertainty_specs();
@@ -26,7 +26,7 @@ for c = 1:nCases
 end
 
 %% ========================================================================
-%% COMPUTE EMISSIONS (~95% CI OF MEAN)
+%% COMPUTE EMISSIONS (~95% CI OF MEAN + SEPARATE 1-SIGMA PARTS)
 %% ========================================================================
 for c = 1:nCases
     cs    = cases{c};
@@ -45,6 +45,12 @@ for c = 1:nCases
     s.isHC       = zeros(1, Nruns); s.isHC_err   = zeros(1, Nruns);
     s.FSN        = zeros(1, Nruns); s.FSN_err    = zeros(1, Nruns);
 
+    ep.sem_NOx = zeros(1, Nruns); ep.uX_NOx = zeros(1, Nruns); ep.uPi_NOx = zeros(1, Nruns); ep.uTot_NOx = zeros(1, Nruns);
+    ep.sem_CO2 = zeros(1, Nruns); ep.uX_CO2 = zeros(1, Nruns); ep.uPi_CO2 = zeros(1, Nruns); ep.uTot_CO2 = zeros(1, Nruns);
+    ep.sem_CO  = zeros(1, Nruns); ep.uX_CO  = zeros(1, Nruns); ep.uPi_CO  = zeros(1, Nruns); ep.uTot_CO  = zeros(1, Nruns);
+    ep.sem_HC  = zeros(1, Nruns); ep.uX_HC  = zeros(1, Nruns); ep.uPi_HC  = zeros(1, Nruns); ep.uTot_HC  = zeros(1, Nruns);
+    ep.sem_FSN = zeros(1, Nruns); ep.uRes_FSN = zeros(1, Nruns); ep.uTot_FSN = zeros(1, Nruns);
+
     for r = 1:Nruns
         soi      = cs.runs{r, 1};
         fdaqFile = cs.runs{r, 2};
@@ -61,9 +67,9 @@ for c = 1:nCases
 
         slowIn = readmatrix(sdaqFile);
         slowIn = slowIn(all(isfinite(slowIn), 2), :);
-        mdot_f   = mean(slowIn(:, 1), 'omitnan') * eng.g;
-        p_int    = mean(slowIn(:, 4), 'omitnan') * eng.bar;
-        mdot_air = mean(slowIn(:, 5), 'omitnan') * eng.g;
+        mdot_f   = mean(slowIn(:, 1), 'omitnan') * eng.g;   % Col 1: fuel mass flow [g/s]
+        p_int    = mean(slowIn(:, 4), 'omitnan') * eng.bar; % Col 4: intake pressure [bar]
+        mdot_air = mean(slowIn(:, 5), 'omitnan') * eng.g;   % Col 5: air mass flow [g/s]
         if ~isfinite(p_int)
             p_int = cs.p_int;
         end
@@ -101,7 +107,11 @@ for c = 1:nCases
             X_HC    = emissionsTab.HC(rowIdx) * eng.ppm;
             X_NOx   = emissionsTab.NOx(rowIdx) * eng.ppm;
         else
-            FSN_val = NaN; X_CO = NaN; X_CO2 = NaN; X_HC = NaN; X_NOx = NaN;
+            FSN_val = NaN;
+            X_CO    = NaN;
+            X_CO2   = NaN;
+            X_HC    = NaN;
+            X_NOx   = NaN;
         end
 
         mdot_exh  = mdot_air + mdot_f;
@@ -110,28 +120,23 @@ for c = 1:nCases
         isCO_cyc  = (X_CO  * (eng.M_CO  / eng.M_exh) * mdot_exh) ./ P_i * eng.toGkWh;
         isHC_cyc  = (X_HC  * (eng.M_HC  / eng.M_exh) * mdot_exh) ./ P_i * eng.toGkWh;
 
-        sem_NOx = std(isNOx_cyc, 'omitnan') / sqrt(Ncycles);
-        sem_CO2 = std(isCO2_cyc, 'omitnan') / sqrt(Ncycles);
-        sem_CO  = std(isCO_cyc,  'omitnan') / sqrt(Ncycles);
-        sem_HC  = std(isHC_cyc,  'omitnan') / sqrt(Ncycles);
-
-        u_sys_NOx = emissions_error(X_NOx, mdot_air, mdot_f, Pi_mean, eng.M_NO2, eng.M_exh, eng.toGkWh, u_X_NOx, u_Pi);
-        u_sys_CO2 = emissions_error(X_CO2, mdot_air, mdot_f, Pi_mean, eng.M_CO2, eng.M_exh, eng.toGkWh, u_X_CO2, u_Pi);
-        u_sys_CO  = emissions_error(X_CO,  mdot_air, mdot_f, Pi_mean, eng.M_CO,  eng.M_exh, eng.toGkWh, u_X_CO,  u_Pi);
-        u_sys_HC  = emissions_error(X_HC,  mdot_air, mdot_f, Pi_mean, eng.M_HC,  eng.M_exh, eng.toGkWh, u_X_HC,  u_Pi);
+        [uTot_NOx, cNOx] = gas_1sig_parts(X_NOx, isNOx_cyc, mdot_air, mdot_f, Pi_mean, eng.M_NO2, eng.M_exh, eng.toGkWh, u_X_NOx, u_Pi, Ncycles);
+        [uTot_CO2, cCO2] = gas_1sig_parts(X_CO2, isCO2_cyc, mdot_air, mdot_f, Pi_mean, eng.M_CO2, eng.M_exh, eng.toGkWh, u_X_CO2, u_Pi, Ncycles);
+        [uTot_CO,  cCO]  = gas_1sig_parts(X_CO,  isCO_cyc,  mdot_air, mdot_f, Pi_mean, eng.M_CO,  eng.M_exh, eng.toGkWh, u_X_CO,  u_Pi, Ncycles);
+        [uTot_HC,  cHC]  = gas_1sig_parts(X_HC,  isHC_cyc,  mdot_air, mdot_f, Pi_mean, eng.M_HC,  eng.M_exh, eng.toGkWh, u_X_HC,  u_Pi, Ncycles);
 
         s.SOI(r)       = soi;
         s.isNOx(r)     = mean(isNOx_cyc, 'omitnan');
-        s.isNOx_err(r) = tCrit * sqrt(sem_NOx^2 + u_sys_NOx^2);
+        s.isNOx_err(r) = tCrit * uTot_NOx;
 
         s.isCO2(r)     = mean(isCO2_cyc, 'omitnan');
-        s.isCO2_err(r) = tCrit * sqrt(sem_CO2^2 + u_sys_CO2^2);
+        s.isCO2_err(r) = tCrit * uTot_CO2;
 
         s.isCO(r)      = mean(isCO_cyc,  'omitnan');
-        s.isCO_err(r)  = tCrit * sqrt(sem_CO^2  + u_sys_CO^2);
+        s.isCO_err(r)  = tCrit * uTot_CO;
 
         s.isHC(r)      = mean(isHC_cyc,  'omitnan');
-        s.isHC_err(r)  = tCrit * sqrt(sem_HC^2  + u_sys_HC^2);
+        s.isHC_err(r)  = tCrit * uTot_HC;
 
         s.isCO2e(r)     = eng.GWP_CO2 * s.isCO2(r) + eng.GWP_HC * s.isHC(r) + eng.GWP_CO * s.isCO(r);
         s.isCO2e_err(r) = sqrt((eng.GWP_CO2 * s.isCO2_err(r))^2 + ...
@@ -143,14 +148,71 @@ for c = 1:nCases
         if fsn_n > 1
             fsn_sem = std(FSN_val, 'omitnan') / sqrt(fsn_n);
         end
+        uTot_FSN     = sqrt(fsn_sem^2 + uSpec.u_res_FSN^2);
         s.FSN(r)     = mean(FSN_val, 'omitnan');
-        s.FSN_err(r) = tCrit * sqrt(fsn_sem^2 + uSpec.u_res_FSN^2);
+        s.FSN_err(r) = tCrit * uTot_FSN;
+
+        ep.sem_NOx(r) = cNOx.sem; ep.uX_NOx(r) = cNOx.uX; ep.uPi_NOx(r) = cNOx.uPi; ep.uTot_NOx(r) = uTot_NOx;
+        ep.sem_CO2(r) = cCO2.sem; ep.uX_CO2(r) = cCO2.uX; ep.uPi_CO2(r) = cCO2.uPi; ep.uTot_CO2(r) = uTot_CO2;
+        ep.sem_CO(r)  = cCO.sem;  ep.uX_CO(r)  = cCO.uX;  ep.uPi_CO(r)  = cCO.uPi;  ep.uTot_CO(r)  = uTot_CO;
+        ep.sem_HC(r)  = cHC.sem;  ep.uX_HC(r)  = cHC.uX;  ep.uPi_HC(r)  = cHC.uPi;  ep.uTot_HC(r)  = uTot_HC;
+        ep.sem_FSN(r) = fsn_sem;  ep.uRes_FSN(r) = uSpec.u_res_FSN; ep.uTot_FSN(r) = uTot_FSN;
     end
+
+    s.errParts = ep;
     emStats{c} = s;
 end
 
 %% ========================================================================
-%% PLOTTING
+%% CONSOLE SUMMARY: DOMINANT EMISSIONS 1-SIGMA ERROR SOURCES
+%% ========================================================================
+fprintf('\n=== EMISSIONS DOMINANT 1-SIGMA ERROR SOURCES (WORST SOI RUN PER CASE) ===\n');
+speciesList = {
+    'NOx', 'isNOx', 'sem_NOx', 'uX_NOx',  'uPi_NOx',  'g/kWhr';
+    'CO2', 'isCO2', 'sem_CO2', 'uX_CO2',  'uPi_CO2',  'g/kWhr';
+    'CO',  'isCO',  'sem_CO',  'uX_CO',   'uPi_CO',   'g/kWhr';
+    'HC',  'isHC',  'sem_HC',  'uX_HC',   'uPi_HC',   'g/kWhr';
+    'FSN', 'FSN',   'sem_FSN', 'uRes_FSN','',         '-'
+};
+
+for c = 1:nCases
+    st = emStats{c};
+    ep = st.errParts;
+    for k = 1:size(speciesList, 1)
+        spName  = speciesList{k, 1};
+        meanVec = st.(speciesList{k, 2});
+        semVec  = ep.(speciesList{k, 3});
+        resVec  = ep.(speciesList{k, 4});
+        piField = speciesList{k, 5};
+        unitStr = speciesList{k, 6};
+
+        if isempty(piField)
+            srcVals  = [semVec; resVec];
+            srcNames = ["cyclic SE", "display res"];
+        else
+            piVec    = ep.(piField);
+            srcVals  = [semVec; resVec; piVec];
+            srcNames = ["cyclic SE", "display res", "mean power P_i"];
+        end
+
+        totByRun = sqrt(sum(srcVals.^2, 1, 'omitnan'));
+        [~, rWorst] = max(totByRun);
+        [domVal, iDom] = max(srcVals(:, rWorst));
+
+        if isempty(piField)
+            fprintf('[%s | %-3s @ SOI %.1f deg] mean=%.4g %s | dom=%s (%.4g) | SE=%.4g, res=%.4g\n', ...
+                caseNames(c), spName, st.SOI(rWorst), meanVec(rWorst), unitStr, ...
+                srcNames(iDom), domVal, srcVals(1, rWorst), srcVals(2, rWorst));
+        else
+            fprintf('[%s | %-3s @ SOI %.1f deg] mean=%.4g %s | dom=%s (%.4g) | SE=%.4g, res=%.4g, Pi=%.4g\n', ...
+                caseNames(c), spName, st.SOI(rWorst), meanVec(rWorst), unitStr, ...
+                srcNames(iDom), domVal, srcVals(1, rWorst), srcVals(2, rWorst), srcVals(3, rWorst));
+        end
+    end
+end
+
+%% ========================================================================
+%% PLOT EMISSIONS WITH ERROR BARS
 %% ========================================================================
 fields = {
     'isNOx',  'isNOx_err',  'isNO_x [g/kWhr]',  'Specific NO_x Emissions';
@@ -172,11 +234,28 @@ for k = 1:size(fields, 1)
         st = emStats{c};
         errorbar(ax, st.SOI, st.(fields{k, 1}), st.(fields{k, 2}), '-o', ...
             'LineWidth', 1.6, 'Color', cols(c, :), 'MarkerFaceColor', cols(c, :), ...
-            'MarkerSize', 5, 'CapSize', 5, 'DisplayName', caseNames(c));
+            'DisplayName', caseNames(c));
     end
     xlabel(ax, 'SOI [deg BTDC]');
     ylabel(ax, fields{k, 3});
     title(ax, fields{k, 4});
     grid(ax, 'on');
     legend(ax, 'Location', 'best', 'Interpreter', 'none');
+end
+
+function [uTot, cParts] = gas_1sig_parts(X_gas, isX_cyc, mdot_air, mdot_f, Pi_mean, M_gas, M_exh, toGkWh, u_X_gas, u_Pi, Ncycles)
+    sem = std(isX_cyc, 'omitnan') / sqrt(Ncycles);
+    if ~isfinite(X_gas) || ~isfinite(Pi_mean) || Pi_mean == 0
+        uX  = NaN;
+        uPi = NaN;
+    else
+        mdot_exh = mdot_air + mdot_f;
+        isX_mean = (X_gas * (M_gas / M_exh) * mdot_exh) / Pi_mean * toGkWh;
+        s_X      = ((M_gas / M_exh) * (mdot_exh / Pi_mean)) * toGkWh;
+        s_Pi     = -isX_mean / Pi_mean;
+        uX       = abs(s_X * u_X_gas);
+        uPi      = abs(s_Pi * u_Pi);
+    end
+    cParts = struct('sem', sem, 'uX', uX, 'uPi', uPi);
+    uTot   = sqrt(sem^2 + uX^2 + uPi^2);
 end

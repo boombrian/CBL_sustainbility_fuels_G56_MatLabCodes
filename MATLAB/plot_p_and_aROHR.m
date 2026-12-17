@@ -7,8 +7,8 @@ addpath(genpath(scriptDir));
 %% ========================================================================
 %% CASE SELECTION & SPECS
 %% ========================================================================
-caseNames = ["HVO_IMEP2000", "OME25_IMEP2000"];
-targetSOI = 18; % [deg BTDC]
+caseNames = ["DIESEL_IMEP1500", "DIESEL_IMEP3000", "DIESEL_IMEP4500"];
+targetSOI = 18; % [deg BTDC] SOI compared across IMEP cases
 
 eng   = engine_constants();
 uSpec = uncertainty_specs();
@@ -63,12 +63,13 @@ for c = 1:nCases
         if exist(sdaqFile, 'file')
             slowIn = readmatrix(sdaqFile);
             slowIn = slowIn(all(isfinite(slowIn), 2), :);
-            p_col4 = mean(slowIn(:, 4), 'omitnan') * eng.bar;
+            p_col4 = mean(slowIn(:, 4), 'omitnan') * eng.bar; % Col 4: p_int [bar -> Pa]
             if isfinite(p_col4)
                 p_int_run = p_col4;
             end
         end
 
+        % Peg at BDC (-180 deg CA) and apply Savitzky-Golay filter
         [~, idx_BDC] = min(abs(CaVec - (-180)));
         p_pegged     = p_raw + (p_int_run - mean(p_raw(idx_BDC, :)));
         p_clean      = sgolayfilt(p_pegged, eng.polyOrder, eng.frameLen, [], 1);
