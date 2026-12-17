@@ -2,26 +2,32 @@ clear; clc; close all;
 
 scriptDir = fileparts(mfilename('fullpath'));
 repoRoot  = fileparts(scriptDir);
-addpath(scriptDir, fullfile(scriptDir, 'Helper Functions'));
+addpath(genpath(scriptDir));
 
 %% ========================================================================
-%% CASE SELECTION (Call get_case as many times as needed)
+%% CASE SELECTION & SPECS
 %% ========================================================================
 caseNames = ["HVO_IMEP2000", "OME25_IMEP2000"];
-% Add more case names to the array above as needed
 
-nCases = numel(caseNames);
-cases  = cell(1, nCases);
+eng   = engine_constants();
+uSpec = uncertainty_specs();
+
+u_pint_Pa = uSpec.u_pint_bar * eng.bar;
+u_X_NOx   = uSpec.u_res_ppm     * eng.ppm;
+u_X_HC    = uSpec.u_res_hc_ppm  * eng.ppm;
+u_X_CO2   = uSpec.u_res_volperc * eng.volperc;
+u_X_CO    = uSpec.u_res_volperc * eng.volperc;
+
+nCases  = numel(caseNames);
+cases   = cell(1, nCases);
+emStats = cell(1, nCases);
 for c = 1:nCases
     cases{c} = get_case(caseNames(c), repoRoot);
 end
 
 %% ========================================================================
-%% ENGINE CONSTANTS & EMISSIONS COMPUTATION
+%% COMPUTE EMISSIONS (~95% CI OF MEAN)
 %% ========================================================================
-eng    = engine_constants();
-emStats = cell(1, nCases);
-
 for c = 1:nCases
     cs    = cases{c};
     Nruns = size(cs.runs, 1);
@@ -44,9 +50,10 @@ for c = 1:nCases
         fdaqFile = cs.runs{r, 2};
         sdaqFile = cs.runs{r, 3};
 
-        dataIn = readmatrix(fdaqFile);
-        dataIn = dataIn(all(isfinite(dataIn), 2), :);
+        dataIn  = readmatrix(fdaqFile);
+        dataIn  = dataIn(all(isfinite(dataIn), 2), :);
         Ncycles = size(dataIn, 1) / eng.NptsPerCycle;
+        tCrit   = uncertainty_tcrit(Ncycles);
 
         Ca    = reshape(dataIn(:, 1), eng.NptsPerCycle, Ncycles);
         p_raw = reshape(dataIn(:, 2), eng.NptsPerCycle, Ncycles) * eng.bar;
@@ -54,9 +61,9 @@ for c = 1:nCases
 
         slowIn = readmatrix(sdaqFile);
         slowIn = slowIn(all(isfinite(slowIn), 2), :);
-        mdot_f   = mean(slowIn(:, 1), 'omitnan') * eng.g;   % Col 1: fuel mass flow [g/s]
-        p_int    = mean(slowIn(:, 4), 'omitnan') * eng.bar; % Col 4: intake pressure [bar]
-        mdot_air = mean(slowIn(:, 5), 'omitnan') * eng.g;   % Col 5: air mass flow [g/s]
+        mdot_f   = mean(slowIn(:, 1), 'omitnan') * eng.g;
+        p_int    = mean(slowIn(:, 4), 'omitnan') * eng.bar;
+        mdot_air = mean(slowIn(:, 5), 'omitnan') * eng.g;
         if ~isfinite(p_int)
             p_int = cs.p_int;
         end
@@ -71,7 +78,20 @@ for c = 1:nCases
         for j = 1:Ncycles
             W_i(j) = trapz(Vloop, [p_clean(:, j); p_clean(1, j)]);
         end
-        P_i = W_i * eng.N / (60 * eng.n_R);
+        P_i     = W_i * eng.N / (60 * eng.n_R);
+        Pi_mean = mean(P_i, 'omitnan');
+
+        % Systematic 1-sigma pressure-chain uncertainty on mean indicated power u_Pi
+        pMean_Pa  = mean(p_clean, 2);
+        pSD_Pa    = std(p_clean, 0, 2);
+        u_cyc_BDC = pSD_Pa(idx_BDC) / sqrt(Ncycles);
+        u_peg_Pa  = sqrt(u_pint_Pa^2 + u_cyc_BDC^2);
+        u_sens_Pa = pressure_error(pMean_Pa ./ eng.bar, uSpec) .* eng.bar;
+        u_psys_Pa = sqrt(u_sens_Pa.^2 + u_peg_Pa^2);
+
+        W_plus  = trapz(Vloop, [pMean_Pa + u_psys_Pa; pMean_Pa(1) + u_psys_Pa(1)]);
+        W_minus = trapz(Vloop, [pMean_Pa - u_psys_Pa; pMean_Pa(1) - u_psys_Pa(1)]);
+        u_Pi    = abs(W_plus - W_minus) / 2 * eng.N / (60 * eng.n_R);
 
         if ~isempty(emissionsTab) && any(emissionsTab.SOI == soi)
             rowIdx  = (emissionsTab.SOI == soi);
@@ -81,11 +101,7 @@ for c = 1:nCases
             X_HC    = emissionsTab.HC(rowIdx) * eng.ppm;
             X_NOx   = emissionsTab.NOx(rowIdx) * eng.ppm;
         else
-            FSN_val = NaN;
-            X_CO    = NaN;
-            X_CO2   = NaN;
-            X_HC    = NaN;
-            X_NOx   = NaN;
+            FSN_val = NaN; X_CO = NaN; X_CO2 = NaN; X_HC = NaN; X_NOx = NaN;
         end
 
         mdot_exh  = mdot_air + mdot_f;
@@ -94,25 +110,47 @@ for c = 1:nCases
         isCO_cyc  = (X_CO  * (eng.M_CO  / eng.M_exh) * mdot_exh) ./ P_i * eng.toGkWh;
         isHC_cyc  = (X_HC  * (eng.M_HC  / eng.M_exh) * mdot_exh) ./ P_i * eng.toGkWh;
 
-        s.SOI(r)        = soi;
-        s.isNOx(r)      = mean(isNOx_cyc, 'omitnan');
-        s.isNOx_err(r)  = std(isNOx_cyc, 'omitnan');
-        s.isCO2(r)      = mean(isCO2_cyc, 'omitnan');
-        s.isCO2_err(r)  = std(isCO2_cyc, 'omitnan');
-        s.isCO(r)       = mean(isCO_cyc, 'omitnan');
-        s.isCO_err(r)   = std(isCO_cyc, 'omitnan');
-        s.isHC(r)       = mean(isHC_cyc, 'omitnan');
-        s.isHC_err(r)   = std(isHC_cyc, 'omitnan');
+        sem_NOx = std(isNOx_cyc, 'omitnan') / sqrt(Ncycles);
+        sem_CO2 = std(isCO2_cyc, 'omitnan') / sqrt(Ncycles);
+        sem_CO  = std(isCO_cyc,  'omitnan') / sqrt(Ncycles);
+        sem_HC  = std(isHC_cyc,  'omitnan') / sqrt(Ncycles);
+
+        u_sys_NOx = emissions_error(X_NOx, mdot_air, mdot_f, Pi_mean, eng.M_NO2, eng.M_exh, eng.toGkWh, u_X_NOx, u_Pi);
+        u_sys_CO2 = emissions_error(X_CO2, mdot_air, mdot_f, Pi_mean, eng.M_CO2, eng.M_exh, eng.toGkWh, u_X_CO2, u_Pi);
+        u_sys_CO  = emissions_error(X_CO,  mdot_air, mdot_f, Pi_mean, eng.M_CO,  eng.M_exh, eng.toGkWh, u_X_CO,  u_Pi);
+        u_sys_HC  = emissions_error(X_HC,  mdot_air, mdot_f, Pi_mean, eng.M_HC,  eng.M_exh, eng.toGkWh, u_X_HC,  u_Pi);
+
+        s.SOI(r)       = soi;
+        s.isNOx(r)     = mean(isNOx_cyc, 'omitnan');
+        s.isNOx_err(r) = tCrit * sqrt(sem_NOx^2 + u_sys_NOx^2);
+
+        s.isCO2(r)     = mean(isCO2_cyc, 'omitnan');
+        s.isCO2_err(r) = tCrit * sqrt(sem_CO2^2 + u_sys_CO2^2);
+
+        s.isCO(r)      = mean(isCO_cyc,  'omitnan');
+        s.isCO_err(r)  = tCrit * sqrt(sem_CO^2  + u_sys_CO^2);
+
+        s.isHC(r)      = mean(isHC_cyc,  'omitnan');
+        s.isHC_err(r)  = tCrit * sqrt(sem_HC^2  + u_sys_HC^2);
+
         s.isCO2e(r)     = eng.GWP_CO2 * s.isCO2(r) + eng.GWP_HC * s.isHC(r) + eng.GWP_CO * s.isCO(r);
-        s.isCO2e_err(r) = sqrt((eng.GWP_CO2 * s.isCO2_err(r))^2 + (eng.GWP_HC * s.isHC_err(r))^2 + (eng.GWP_CO * s.isCO_err(r))^2);
-        s.FSN(r)        = mean(FSN_val, 'omitnan');
-        s.FSN_err(r)    = std(FSN_val, 'omitnan');
+        s.isCO2e_err(r) = sqrt((eng.GWP_CO2 * s.isCO2_err(r))^2 + ...
+                               (eng.GWP_HC  * s.isHC_err(r))^2  + ...
+                               (eng.GWP_CO  * s.isCO_err(r))^2);
+
+        fsn_n   = sum(isfinite(FSN_val));
+        fsn_sem = 0;
+        if fsn_n > 1
+            fsn_sem = std(FSN_val, 'omitnan') / sqrt(fsn_n);
+        end
+        s.FSN(r)     = mean(FSN_val, 'omitnan');
+        s.FSN_err(r) = tCrit * sqrt(fsn_sem^2 + uSpec.u_res_FSN^2);
     end
     emStats{c} = s;
 end
 
 %% ========================================================================
-%% PLOT EMISSIONS WITH ERROR BARS
+%% PLOTTING
 %% ========================================================================
 fields = {
     'isNOx',  'isNOx_err',  'isNO_x [g/kWhr]',  'Specific NO_x Emissions';
@@ -124,7 +162,7 @@ fields = {
 
 fig = figure('Name', 'Emissions Sweep', 'Position', [100 100 1200 700]);
 tl  = tiledlayout(fig, 2, 3, 'Padding', 'compact', 'TileSpacing', 'compact');
-title(tl, 'Emissions vs. Start of Injection (Mean \pm Std Dev)', 'FontWeight', 'bold');
+title(tl, 'Emissions vs. Start of Injection (Mean \pm ~95% CI)', 'FontWeight', 'bold');
 
 cols = lines(nCases);
 for k = 1:size(fields, 1)
@@ -134,7 +172,7 @@ for k = 1:size(fields, 1)
         st = emStats{c};
         errorbar(ax, st.SOI, st.(fields{k, 1}), st.(fields{k, 2}), '-o', ...
             'LineWidth', 1.6, 'Color', cols(c, :), 'MarkerFaceColor', cols(c, :), ...
-            'DisplayName', caseNames(c));
+            'MarkerSize', 5, 'CapSize', 5, 'DisplayName', caseNames(c));
     end
     xlabel(ax, 'SOI [deg BTDC]');
     ylabel(ax, fields{k, 3});

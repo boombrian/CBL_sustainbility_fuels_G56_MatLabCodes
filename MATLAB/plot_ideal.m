@@ -2,7 +2,7 @@ clear; clc; close all;
 
 scriptDir = fileparts(mfilename('fullpath'));
 repoRoot  = fileparts(scriptDir);
-addpath(scriptDir, fullfile(scriptDir, 'Helper Functions'));
+addpath(genpath(scriptDir));
 
 %% ========================================================================
 %% CASE SELECTION (Call get_case as many times as needed)
